@@ -53,5 +53,5 @@ export function parseFindingResponse(raw: string): FindingParseOutcome {
  * Returns null if no more repair attempts should be made.
  */
 export function buildRepairPrompt(parseError: string): string {
-  return `上一次最终结果无法通过 findingResponseSchema 校验。校验错误: ${parseError}\n\n请输出严格 JSON，格式如下：\n{"findings":[{"severity":"high|medium|low","confidence":0.8,"path":"...","line":1,"title":"...","detail":"...","evidence":"...","suggestion":"...","category":"correctness|security|reliability|maintainability"}]}\n\n不要输出额外文字，只输出 JSON。`;
+  return `上一次最终结果无法通过 findingResponseSchema 校验。校验错误: ${parseError}\n\n请输出严格 JSON，格式如下：\n{"findings":[{"severity":"high|medium|low","confidence":0.8,"path":"...","line":1,"title":"...","detail":"...","evidence":"...","suggestion":"...","category":"correctness|security|reliability|maintainability"}]}\n\n要求：所有文本字段（title、detail、evidence、suggestion）必须使用简体中文。不要输出额外文字，只输出 JSON。`;
 }

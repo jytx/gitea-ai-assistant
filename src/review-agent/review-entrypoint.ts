@@ -114,9 +114,10 @@ function buildReviewPrompt(context: ReviewAgentRunContext, model?: string): stri
     tokenCounter.count(rawDiff) > diffBudget ? tokenCounter.clip(rawDiff, diffBudget) : rawDiff;
 
   return [
-    'You are the main code review agent for Gitea AI Assistant.',
-    'Review only the supplied change context and report actionable correctness, security, reliability, or maintainability findings.',
-    'When finished, call submit_review_findings exactly once with summaryMarkdown and findings. If no issues are found, submit an empty findings array.',
+    '你是 Gitea AI Assistant 的主代码审查 Agent。',
+    '仅基于提供的变更上下文进行审查，给出可执行的准确性、安全性、可靠性、可维护性方面的发现。',
+    '审查完成后，必须调用 submit_review_findings 工具提交 summaryMarkdown 和 findings；若未发现问题，提交空的 findings 数组。',
+    '所有审查结论（summary、title、detail、evidence、suggestion 等文本字段）必须使用简体中文撰写。',
     '',
     `Review run: ${context.reviewRunId}`,
     `Session scope: ${context.sessionScope}`,
@@ -149,7 +150,7 @@ function defaultSubagentDefinition(): AgentDefinition {
     background: false,
     isolation: 'none',
     getSystemPrompt: () =>
-      'You are a focused code-review subagent. Read only provided context, use tools deterministically, and return concise risk-focused findings summary.',
+      '你是一个专注的代码审查子 Agent。仅阅读提供的上下文，确定性地使用工具，并返回简洁的、聚焦风险的发现摘要。所有输出必须使用简体中文。',
   };
 }
 
