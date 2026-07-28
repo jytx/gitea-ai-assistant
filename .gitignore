@@ -28,5 +28,8 @@ frontend/package-lock.json
 # CodeGraph index (tool artifacts)
 .codegraph/
 
+# ZCode 工具产物（计划文件等）
+.zcode/
+
 # 本地审查运行时数据（由 ReviewEngine 写入的仓库镜像、状态与工作区）
 gitea-assistant/

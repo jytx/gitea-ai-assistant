@@ -238,6 +238,27 @@ protectedRoutes.get('/review/runs/:runId', async (c) => {
   }
 });
 
+// 重新执行失败的审查任务（仅 failed 状态可重置）
+protectedRoutes.post('/review/runs/:runId/retry', async (c) => {
+  const { runId } = c.req.param();
+  try {
+    // 先确认 run 存在，区分「不存在」与「状态不允许」两种情况
+    const details = await reviewEngine.getRunDetails(runId);
+    if (!details) {
+      return c.json({ message: 'Run not found' }, 404);
+    }
+    if (details.run.status !== 'failed') {
+      return c.json({ message: `仅失败任务可重新执行，当前状态: ${details.run.status}` }, 409);
+    }
+
+    const run = await reviewEngine.getStore().requeueRun(runId);
+    return c.json({ success: true, run });
+  } catch (error: any) {
+    logger.error(`重新执行审查任务 ${runId} 失败:`, error);
+    return c.json({ message: 'Failed to retry review run', error: error.message }, 500);
+  }
+});
+
 export const adminController = {
   publicRoutes,
   protectedRoutes,

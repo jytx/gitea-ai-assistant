@@ -1,16 +1,22 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { fetchReviewRuns, fetchReviewRunDetails } from '@/services/reviewSessionService';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  fetchReviewRuns,
+  fetchReviewRunDetails,
+  retryReviewRun,
+} from '@/services/reviewSessionService';
 import type { AgentSessionTree } from '@/services/reviewSessionService';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { 
-  Bot, Cpu, Terminal, CheckCircle2, AlertCircle, 
-  ChevronRight, ChevronDown, Clock, FileText, Layers, 
-  AlertTriangle, CornerDownRight, HelpCircle, Info
+import {
+  Bot, Cpu, Terminal, CheckCircle2, AlertCircle,
+  ChevronRight, ChevronDown, Clock, FileText, Layers,
+  AlertTriangle, CornerDownRight, HelpCircle, Info,
+  RotateCcw, Loader2,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -408,6 +414,22 @@ export default function ReviewSessionsPage() {
     enabled: !!selectedRunId,
   });
 
+  const queryClient = useQueryClient();
+
+  // 重新执行失败的审查任务：原地重置该 run 为 queued，引擎会重新拾取处理
+  const retryMutation = useMutation({
+    mutationFn: (runId: string) => retryReviewRun(runId),
+    onSuccess: (_data, runId) => {
+      // 刷新列表与详情，让 UI 即时反映 queued 状态
+      queryClient.invalidateQueries({ queryKey: ['reviewRuns'] });
+      queryClient.invalidateQueries({ queryKey: ['reviewRunDetails', runId] });
+      toast.success('任务已重新入队，即将开始执行');
+    },
+    onError: (error: Error) => {
+      toast.error(`重新执行失败: ${error.message}`);
+    },
+  });
+
   const runs = runsData?.data ?? [];
 
   // Handle run selection
@@ -545,6 +567,22 @@ export default function ReviewSessionsPage() {
                     </div>
 
                     <div className="flex items-center gap-4 text-sm text-muted-foreground shrink-0">
+                      {runDetails.run.status === 'failed' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          disabled={retryMutation.isPending}
+                          onClick={() => retryMutation.mutate(runDetails.run.id)}
+                        >
+                          {retryMutation.isPending && retryMutation.variables === runDetails.run.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          )}
+                          重新执行
+                        </Button>
+                      )}
                       <div className="flex flex-col items-end">
                         <span className="text-xs text-muted-foreground">创建时间</span>
                         <span className="font-medium text-foreground">{formatDateTime(runDetails.run.createdAt)}</span>

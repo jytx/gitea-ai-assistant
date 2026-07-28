@@ -214,6 +214,38 @@ export class FileReviewStore {
     return { requeued: shouldRetry, run: { ...run } };
   }
 
+  /**
+   * 手动重新执行：把一条 failed 的 run 原地重置为 queued，并清理其旧的
+   * steps/findings/comments（重新执行会重新生成）。
+   *
+   * 约束：仅允许重置 status === 'failed' 的 run。
+   * 返回重置后的 run；若 run 不存在或状态不允许，返回 null。
+   */
+  async requeueRun(runId: string): Promise<ReviewRun | null> {
+    await this.ensureInitialized();
+
+    const run = this.data.runs.find((item) => item.id === runId);
+    if (!run || run.status !== 'failed') {
+      return null;
+    }
+
+    const timestamp = nowIso();
+    run.status = 'queued';
+    run.attempts = 0;
+    run.startedAt = undefined;
+    run.finishedAt = undefined;
+    run.error = undefined;
+    run.updatedAt = timestamp;
+
+    // 清理该 run 旧的派生数据，避免重新执行后新旧记录混杂
+    this.data.steps = this.data.steps.filter((s) => s.runId !== runId);
+    this.data.findings = this.data.findings.filter((f) => f.runId !== runId);
+    this.data.comments = this.data.comments.filter((c) => c.runId !== runId);
+
+    await this.persist();
+    return { ...run };
+  }
+
   async addStep(step: Omit<ReviewStep, 'id'>): Promise<ReviewStep> {
     await this.ensureInitialized();
 

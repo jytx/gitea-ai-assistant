@@ -299,6 +299,72 @@ describe('FileReviewStore', () => {
     });
   });
 
+  // ─── requeueRun（手动重新执行失败任务）───
+  describe('requeueRun', () => {
+    test('resets a failed run back to queued and clears attempts/error', async () => {
+      // 构造一条已达终态 failed 的 run（maxAttempts=1，失败一次即终态）
+      const payload = makePRPayload({ maxAttempts: 1 });
+      const { run } = await store.createOrReuseRun(payload);
+      await store.acquireNextQueuedRun();
+      await store.markRunFailed(run.id, 'timeout_reached');
+
+      const requeued = await store.requeueRun(run.id);
+      expect(requeued).not.toBeNull();
+      expect(requeued!.status).toBe('queued');
+      expect(requeued!.attempts).toBe(0);
+      expect(requeued!.error).toBeUndefined();
+      expect(requeued!.startedAt).toBeUndefined();
+      expect(requeued!.finishedAt).toBeUndefined();
+    });
+
+    test('rejects non-failed runs (e.g. succeeded)', async () => {
+      const payload = makePRPayload();
+      const { run } = await store.createOrReuseRun(payload);
+      await store.acquireNextQueuedRun();
+      await store.markRunSucceeded(run.id);
+
+      const requeued = await store.requeueRun(run.id);
+      expect(requeued).toBeNull();
+    });
+
+    test('clears associated steps/findings/comments on requeue', async () => {
+      const payload = makePRPayload({ maxAttempts: 1 });
+      const { run } = await store.createOrReuseRun(payload);
+      await store.acquireNextQueuedRun();
+      // 写入关联数据
+      await store.addStep({ runId: run.id, stepName: 'prepare', status: 'succeeded' });
+      await store.addFindings(run.id, [
+        {
+          id: 'f1',
+          runId: run.id,
+          fingerprint: 'fp1',
+          category: 'correctness',
+          severity: 'high',
+          confidence: 0.9,
+          path: 'a.ts',
+          line: 1,
+          title: 't',
+          detail: 'd',
+          published: false,
+        },
+      ]);
+      await store.addCommentRecord({ runId: run.id, body: 'comment', status: 'pending' });
+      // 标记失败
+      await store.markRunFailed(run.id, 'err');
+
+      await store.requeueRun(run.id);
+      const details = await store.getRunDetails(run.id);
+      expect(details!.steps).toEqual([]);
+      expect(details!.findings).toEqual([]);
+      expect(details!.comments).toEqual([]);
+    });
+
+    test('returns null for non-existent runId', async () => {
+      const requeued = await store.requeueRun('nonexistent-id');
+      expect(requeued).toBeNull();
+    });
+  });
+
   // ─── Finding operations ───
   describe('findings', () => {
     test('addFindings replaces previous findings for same runId', async () => {
