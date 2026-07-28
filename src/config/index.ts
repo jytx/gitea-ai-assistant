@@ -12,6 +12,10 @@ const config = new Proxy({} as AppConfig, {
 export function getNotificationConfigs(): NotificationServiceConfig[] {
   const current = configManager.getCurrent();
   const configs: NotificationServiceConfig[] = [];
+  // 审查完成通知的 @ 目标，跨 provider 共用，通过 options 传递
+  const reviewNotifyAtTargets = {
+    reviewNotifyAtTargets: current.notification.reviewNotifyAtTargets,
+  };
 
   if (current.notification.feishu.enabled && current.notification.feishu.webhookUrl) {
     configs.push({
@@ -19,6 +23,7 @@ export function getNotificationConfigs(): NotificationServiceConfig[] {
       enabled: true,
       webhookUrl: current.notification.feishu.webhookUrl,
       webhookSecret: current.notification.feishu.webhookSecret,
+      options: reviewNotifyAtTargets,
     });
   }
 
@@ -27,6 +32,7 @@ export function getNotificationConfigs(): NotificationServiceConfig[] {
       provider: 'wecom',
       enabled: true,
       webhookUrl: current.notification.wecom.webhookUrl,
+      options: reviewNotifyAtTargets,
     });
   }
 

@@ -23,6 +23,8 @@ export interface AppConfig {
       enabled: boolean;
       webhookUrl: string | undefined;
     };
+    /** 审查完成通知的 @ 目标（逗号分隔邮箱 / all / 空）。PR 有 reviewer 时优先用 reviewer */
+    reviewNotifyAtTargets: string[];
   };
   app: {
     port: number;
@@ -168,6 +170,7 @@ class ConfigManager {
           enabled: toBoolean('WECOM_ENABLED', false),
           webhookUrl: values.WECOM_WEBHOOK_URL,
         },
+        reviewNotifyAtTargets: toStringArray('REVIEW_NOTIFY_AT_TARGETS', []),
       },
       app: {
         port,

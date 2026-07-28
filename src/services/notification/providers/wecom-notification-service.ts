@@ -90,4 +90,39 @@ export class WeComNotificationService extends BaseNotificationService {
       url: context.prUrl,
     };
   }
+
+  protected buildReviewCompletedMessage(context: NotificationContext): NotificationMessage {
+    const meta = context.metadata ?? {};
+    const isFailed = meta.status === 'failed';
+    const repo =
+      context.owner && context.repository
+        ? `${context.owner}/${context.repository}`
+        : context.repository;
+    const prLabel = context.prNumber ? `PR #${context.prNumber}` : 'Commit';
+    // 企业微信：@ 人放进 atUsers，由 sendMessage 用 mentioned_list 真实 @
+    const atTargets = context.reviewers?.length ? context.reviewers : context.assignees;
+
+    let content: string;
+    if (isFailed) {
+      const errorReason = typeof meta.error === 'string' ? meta.error : '未知错误';
+      content = `❌ 代码审查失败\n仓库: ${repo}\n${prLabel}: ${context.prTitle ?? ''}\n失败原因: ${errorReason}\n链接: ${context.prUrl ?? ''}`;
+    } else {
+      const findingsCount = typeof meta.findingsCount === 'number' ? meta.findingsCount : 0;
+      const high = typeof meta.severityHigh === 'number' ? meta.severityHigh : 0;
+      const medium = typeof meta.severityMedium === 'number' ? meta.severityMedium : 0;
+      const low = typeof meta.severityLow === 'number' ? meta.severityLow : 0;
+      const findingSummary =
+        findingsCount > 0
+          ? `发现问题: ${findingsCount} 个（高 ${high} / 中 ${medium} / 低 ${low}）`
+          : '未发现问题';
+      content = `✅ 代码审查完成\n仓库: ${repo}\n${prLabel}: ${context.prTitle ?? ''}\n${findingSummary}\n链接: ${context.prUrl ?? ''}`;
+    }
+
+    return {
+      type: 'text',
+      content,
+      atUsers: atTargets,
+      url: context.prUrl,
+    };
+  }
 }

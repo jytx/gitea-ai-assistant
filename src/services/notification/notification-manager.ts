@@ -82,6 +82,10 @@ export class NotificationManager {
     await this.broadcast((s) => s.sendPrReviewerAssignedNotification(context));
   }
 
+  async notifyReviewCompleted(context: NotificationContext): Promise<void> {
+    await this.broadcast((s) => s.sendReviewCompletedNotification(context));
+  }
+
   async sendTestMessage(provider: NotificationProvider): Promise<void> {
     const service = this.getService(provider);
     if (!service || !service.isEnabled()) {

@@ -159,6 +159,18 @@ export const CONFIG_FIELDS: ConfigFieldMeta[] = [
     type: 'url',
     sensitive: false,
   },
+  {
+    envKey: 'REVIEW_NOTIFY_AT_TARGETS',
+    group: 'notification',
+    label: '审查完成通知 @ 目标',
+    description:
+      '代码审查完成后的飞书/企业微信通知中 @ 的目标。' +
+      '填逗号分隔的邮箱则 @ 对应用户，填 all 则 @ 全体，留空则仅广播不 @。' +
+      '当 PR 已指定 reviewer 时优先 @ reviewer，否则使用此配置。',
+    type: 'string',
+    sensitive: false,
+    defaultValue: '',
+  },
 
   {
     envKey: 'WEBHOOK_SECRET',

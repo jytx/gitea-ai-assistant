@@ -41,6 +41,11 @@ export abstract class BaseNotificationService implements INotificationService {
     await this.sendMessage(message);
   }
 
+  async sendReviewCompletedNotification(context: NotificationContext): Promise<void> {
+    const message = this.buildReviewCompletedMessage(context);
+    await this.sendMessage(message);
+  }
+
   protected abstract buildIssueCreatedMessage(context: NotificationContext): NotificationMessage;
 
   protected abstract buildIssueClosedMessage(context: NotificationContext): NotificationMessage;
@@ -52,4 +57,6 @@ export abstract class BaseNotificationService implements INotificationService {
   protected abstract buildPrReviewerAssignedMessage(
     context: NotificationContext
   ): NotificationMessage;
+
+  protected abstract buildReviewCompletedMessage(context: NotificationContext): NotificationMessage;
 }

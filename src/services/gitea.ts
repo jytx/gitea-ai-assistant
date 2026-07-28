@@ -128,6 +128,15 @@ export interface PullRequestDetails {
   id: number;
   number: number;
   title: string;
+  html_url?: string;
+  user?: {
+    login: string;
+    full_name?: string;
+  };
+  requested_reviewers?: Array<{
+    login: string;
+    full_name?: string;
+  }>;
   head: {
     sha: string;
   };
