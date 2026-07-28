@@ -1,6 +1,6 @@
 services:
   gitea-assistant:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-jeffusion}/gitea-ai-assistant:${VERSION:-latest}
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-jytx}/gitea-ai-assistant:${VERSION:-latest}
 
     build:
       context: .

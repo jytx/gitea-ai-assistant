@@ -31,7 +31,7 @@ spec:
     spec:
       containers:
         - name: gitea-assistant
-          image: ghcr.io/jeffusion/gitea-ai-assistant:latest
+          image: ghcr.io/jytx/gitea-ai-assistant:latest
           ports:
             - name: http
               containerPort: 5174

@@ -20,3 +20,13 @@ public/
 frontend/package-lock.json
 .omo/
 .opencode/
+
+# IDE
+.idea/
+.vscode/
+
+# CodeGraph index (tool artifacts)
+.codegraph/
+
+# 本地审查运行时数据（由 ReviewEngine 写入的仓库镜像、状态与工作区）
+gitea-assistant/
