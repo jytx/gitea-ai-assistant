@@ -84,14 +84,25 @@ class ConfigManager {
   }
 
   private getRawValue(key: string): string | undefined {
+    // 优先级：DB（Web 后台显式配置）> 环境变量 > defaultValue
+    // DB 最高，保证在后台改完即时生效；环境变量次之，便于部署/容器化
+    // 场景通过 .env 注入；最后才回退到代码内默认值。
+    // 空串统一视为「未配置」，继续回退查找下一层（避免历史空串记录
+    // 或 seed 写入的空串屏蔽环境变量）。
     try {
       const fromDb = settingsRepo.get(key);
-      if (fromDb !== null) {
+      if (fromDb !== null && fromDb !== '') {
         return fromDb;
       }
     } catch {
       // DB not initialized yet (e.g. during tests that don't init DB)
-      // Fall through to return the default value below
+      // Fall through to check process.env / defaultValue below
+    }
+
+    // 其次读取环境变量（envKey 即环境变量名，如 REVIEW_WEBHOOK_PUBLIC_URL）
+    const fromEnv = process.env[key];
+    if (fromEnv !== undefined && fromEnv !== '') {
+      return fromEnv;
     }
 
     const field = this.fieldsMap.get(key);
@@ -247,11 +258,13 @@ class ConfigManager {
         value = randomBytes(32).toString('hex');
       } else if (field.envKey === 'ADMIN_PASSWORD') {
         value = 'password';
-      } else if (field.defaultValue !== undefined) {
+      } else if (field.defaultValue !== undefined && field.defaultValue !== '') {
+        // 空串 defaultValue 不写入 DB，否则会屏蔽环境变量
+        // （如 REVIEW_WEBHOOK_PUBLIC_URL 留空时应回退到环境变量或请求推断）
         value = this.defaultToString(field.defaultValue);
       }
 
-      if (value !== undefined) {
+      if (value !== undefined && value !== '') {
         settingsRepo.set(field.envKey, value, field.sensitive);
       }
     }
