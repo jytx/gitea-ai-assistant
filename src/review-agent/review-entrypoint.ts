@@ -366,7 +366,7 @@ export class ReviewAgentEntrypoint {
       maxTurns: config.review.agentMaxTurns,
       maxToolCalls: config.review.agentMaxToolCalls,
       maxSubagents: config.review.agentMaxSubagents,
-      timeoutMs: config.review.commandTimeoutMs,
+      timeoutMs: config.review.agentTimeoutMs,
       maxEmptyResponses: config.review.agentMaxEmptyResponses,
       maxConsecutiveToolFailures: config.review.agentMaxConsecutiveToolFailures,
       session: {
@@ -388,6 +388,17 @@ export class ReviewAgentEntrypoint {
 
     const submitted =
       reviewToolState.submittedReview ?? tryParseFinalSubmission(agentResult.finalText);
+
+    // Agent 非正常终止（超时/轮次耗尽/工具失败等）时，只有通过 submit_review_findings
+    // 工具显式提交过结论，才尊重已交卷的结果；否则视为审查失败抛出异常，
+    // 让 ReviewEngine 走 markRunFailed 重试路径。（仅从 finalText 解析出的不算是主动交卷，
+    // 避免超时中途吐出的片段被误判为成功。）
+    if (agentResult.status !== 'completed' && !reviewToolState.submittedReview) {
+      throw new Error(
+        `审查 Agent 非正常终止: ${agentResult.status}${agentResult.finalText ? `（最终文本: ${agentResult.finalText.slice(0, 120)}）` : ''}`
+      );
+    }
+
     let submission: SubmittedReviewFindings;
 
     if (submitted) {

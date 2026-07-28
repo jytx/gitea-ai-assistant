@@ -377,6 +377,19 @@ export const CONFIG_FIELDS: ConfigFieldMeta[] = [
     defaultValue: 3,
   },
   {
+    envKey: 'REVIEW_AGENT_TIMEOUT_MS',
+    group: 'review',
+    label: '主 Agent 运行超时(ms)',
+    description:
+      '整个审查 Agent 运行（含所有 LLM 调用与工具执行）的墙钟超时上限，' +
+      '达到即终止为 timeout_reached。与「命令超时」独立，后者仅约束单条本地命令。',
+    type: 'number',
+    sensitive: false,
+    min: 60000,
+    max: 1800000,
+    defaultValue: 600000,
+  },
+  {
     envKey: 'REVIEW_SMALL_MAX_FILES',
     group: 'review',
     label: '小型变更文件上限',

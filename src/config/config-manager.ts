@@ -54,6 +54,8 @@ export interface AppConfig {
     agentMaxSubagents: number;
     agentMaxEmptyResponses: number;
     agentMaxConsecutiveToolFailures: number;
+    /** 整个审查 Agent 运行的墙钟超时（与单条命令超时 commandTimeoutMs 独立） */
+    agentTimeoutMs: number;
     smallMaxFiles: number;
     smallMaxChangedLines: number;
     mediumMaxFiles: number;
@@ -201,6 +203,7 @@ class ConfigManager {
         agentMaxSubagents: toNumber('REVIEW_AGENT_MAX_SUBAGENTS', 6),
         agentMaxEmptyResponses: toNumber('REVIEW_AGENT_MAX_EMPTY_RESPONSES', 2),
         agentMaxConsecutiveToolFailures: toNumber('REVIEW_AGENT_MAX_CONSECUTIVE_TOOL_FAILURES', 3),
+        agentTimeoutMs: toNumber('REVIEW_AGENT_TIMEOUT_MS', 600000),
         smallMaxFiles: toNumber('REVIEW_SMALL_MAX_FILES', 3),
         smallMaxChangedLines: toNumber('REVIEW_SMALL_MAX_CHANGED_LINES', 80),
         mediumMaxFiles: toNumber('REVIEW_MEDIUM_MAX_FILES', 10),
