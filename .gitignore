@@ -11,6 +11,10 @@ data/
 # Frontend build artifacts
 public/
 
+# 运行时日志与进程管理文件
+logs/
+.run/
+
 # Test temporaries
 /tmp/
 *.db-shm
