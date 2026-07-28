@@ -594,7 +594,7 @@ export default function ReviewSessionsPage() {
                   </div>
 
                   {/* Tab Content: Observability */}
-                  <TabsContent value="observability" className="flex-1 overflow-hidden p-6 m-0 flex flex-col md:flex-row gap-6">
+                  <TabsContent value="observability" className="flex-1 overflow-hidden p-6 m-0 flex flex-col md:flex-row gap-6 data-[state=inactive]:hidden">
                     {runDetails.sessionTree ? (
                       <>
                         {/* Left: Session Tree */}
@@ -635,7 +635,7 @@ export default function ReviewSessionsPage() {
                   </TabsContent>
 
                   {/* Tab Content: Findings */}
-                  <TabsContent value="findings" className="flex-1 overflow-y-auto p-6 m-0 space-y-4">
+                  <TabsContent value="findings" className="flex-1 overflow-y-auto p-6 m-0 space-y-4 data-[state=inactive]:hidden">
                     {runDetails.findings && runDetails.findings.length > 0 ? (
                       runDetails.findings.map((finding) => (
                         <Card key={finding.id} className="border-border/60 hover:border-border transition-all duration-200">
@@ -694,7 +694,7 @@ export default function ReviewSessionsPage() {
                   </TabsContent>
 
                   {/* Tab Content: Run Log */}
-                  <TabsContent value="log" className="flex-1 overflow-y-auto p-6 m-0 space-y-6">
+                  <TabsContent value="log" className="flex-1 overflow-y-auto p-6 m-0 space-y-6 data-[state=inactive]:hidden">
                     {/* Steps */}
                     <div className="space-y-4">
                       <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
