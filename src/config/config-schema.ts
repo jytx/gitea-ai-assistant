@@ -87,6 +87,18 @@ export const CONFIG_FIELDS: ConfigFieldMeta[] = [
     defaultValue: 'test_token',
   },
   {
+    envKey: 'REVIEW_WEBHOOK_PUBLIC_URL',
+    group: 'gitea',
+    label: 'Webhook 公网回调地址',
+    description:
+      'Gitea 回调本服务的完整 Webhook 地址（形如 http://your-host:5174/webhook/gitea）。' +
+      '部署在服务器/容器时必填，否则会回退到浏览器访问地址导致 Gitea 无法回调。' +
+      '留空时自动从请求来源推断（仅适合本地开发）。',
+    type: 'url',
+    sensitive: false,
+    defaultValue: '',
+  },
+  {
     envKey: 'GITEA_ADMIN_TOKEN',
     group: 'gitea',
     label: '管理员令牌',
@@ -300,6 +312,69 @@ export const CONFIG_FIELDS: ConfigFieldMeta[] = [
     type: 'string',
     sensitive: false,
     defaultValue: 'gpt-4.1-mini',
+  },
+
+  // ── 主 Agent 运行预算 ──────────────────────────────────────────────────
+  // 这一组配置直接对应 MainAgentRunner 的终止条件，提取到配置是为了
+  // 让强工具调用型模型（如 MiniMax-M3）能按需放宽，避免过早触发
+  // max_tool_calls_reached 等终止状态。
+  {
+    envKey: 'REVIEW_AGENT_MAX_TURNS',
+    group: 'review',
+    label: '主 Agent 最大轮次',
+    description: '主审查 Agent 单次运行允许的 LLM 对话轮数上限（达到即终止为 max_turns_reached）',
+    type: 'number',
+    sensitive: false,
+    min: 1,
+    max: 100,
+    defaultValue: 20,
+  },
+  {
+    envKey: 'REVIEW_AGENT_MAX_TOOL_CALLS',
+    group: 'review',
+    label: '主 Agent 最大工具调用',
+    description:
+      '主审查 Agent 单次运行允许的工具调用次数上限（达到即终止为 max_tool_calls_reached，强工具调用型模型需适当调大）',
+    type: 'number',
+    sensitive: false,
+    min: 1,
+    max: 200,
+    defaultValue: 32,
+  },
+  {
+    envKey: 'REVIEW_AGENT_MAX_SUBAGENTS',
+    group: 'review',
+    label: '主 Agent 最大子 Agent',
+    description: '主审查 Agent 单次运行允许 spawn 的子 Agent 数量上限',
+    type: 'number',
+    sensitive: false,
+    min: 0,
+    max: 50,
+    defaultValue: 6,
+  },
+  {
+    envKey: 'REVIEW_AGENT_MAX_EMPTY_RESPONSES',
+    group: 'review',
+    label: '主 Agent 最大空响应',
+    description:
+      '主审查 Agent 连续收到无内容无工具调用响应的次数上限（达到即终止为 max_empty_responses）',
+    type: 'number',
+    sensitive: false,
+    min: 1,
+    max: 20,
+    defaultValue: 2,
+  },
+  {
+    envKey: 'REVIEW_AGENT_MAX_CONSECUTIVE_TOOL_FAILURES',
+    group: 'review',
+    label: '主 Agent 最大连续工具失败',
+    description:
+      '主审查 Agent 连续工具调用失败的次数上限（达到即终止为 max_consecutive_tool_failures）',
+    type: 'number',
+    sensitive: false,
+    min: 1,
+    max: 20,
+    defaultValue: 3,
   },
   {
     envKey: 'REVIEW_SMALL_MAX_FILES',

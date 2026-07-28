@@ -10,6 +10,8 @@ export interface AppConfig {
   gitea: {
     apiUrl: string;
     accessToken: string;
+    /** Webhook 公网回调地址。留空时由请求层从访问来源推断（仅本地开发可用）。 */
+    reviewWebhookPublicUrl: string | undefined;
   };
   notification: {
     feishu: {
@@ -45,6 +47,13 @@ export interface AppConfig {
     llmRetryBaseDelayMs: number;
     agentMainModel: string;
     agentDefaultSubagentModel: string;
+    // 主 Agent 运行预算：对应 MainAgentRunner 的各项终止条件，
+    // 提取到配置以便针对不同模型灵活调整（详见 config-schema.ts）。
+    agentMaxTurns: number;
+    agentMaxToolCalls: number;
+    agentMaxSubagents: number;
+    agentMaxEmptyResponses: number;
+    agentMaxConsecutiveToolFailures: number;
     smallMaxFiles: number;
     smallMaxChangedLines: number;
     mediumMaxFiles: number;
@@ -133,6 +142,8 @@ class ConfigManager {
       gitea: {
         apiUrl: values.GITEA_API_URL ?? 'http://localhost:5174/api/v1',
         accessToken: values.GITEA_ACCESS_TOKEN ?? 'test_token',
+        // 留空（trim 后为空串）视为未配置，由请求层从 c.req.url 回退推断
+        reviewWebhookPublicUrl: values.REVIEW_WEBHOOK_PUBLIC_URL?.trim() || undefined,
       },
       notification: {
         feishu: {
@@ -174,6 +185,11 @@ class ConfigManager {
         llmRetryBaseDelayMs: toNumber('LLM_RETRY_BASE_DELAY_MS', 1000),
         agentMainModel: values.AGENT_MAIN_MODEL ?? 'gpt-4.1',
         agentDefaultSubagentModel: values.AGENT_DEFAULT_SUBAGENT_MODEL ?? 'gpt-4.1-mini',
+        agentMaxTurns: toNumber('REVIEW_AGENT_MAX_TURNS', 20),
+        agentMaxToolCalls: toNumber('REVIEW_AGENT_MAX_TOOL_CALLS', 32),
+        agentMaxSubagents: toNumber('REVIEW_AGENT_MAX_SUBAGENTS', 6),
+        agentMaxEmptyResponses: toNumber('REVIEW_AGENT_MAX_EMPTY_RESPONSES', 2),
+        agentMaxConsecutiveToolFailures: toNumber('REVIEW_AGENT_MAX_CONSECUTIVE_TOOL_FAILURES', 3),
         smallMaxFiles: toNumber('REVIEW_SMALL_MAX_FILES', 3),
         smallMaxChangedLines: toNumber('REVIEW_SMALL_MAX_CHANGED_LINES', 80),
         mediumMaxFiles: toNumber('REVIEW_MEDIUM_MAX_FILES', 10),

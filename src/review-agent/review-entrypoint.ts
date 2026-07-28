@@ -360,12 +360,14 @@ export class ReviewAgentEntrypoint {
       agentType: 'review-main-agent',
       model: this.model,
       userMessage: buildReviewPrompt(runContext, this.model),
-      maxTurns: 8,
-      maxToolCalls: 4,
-      maxSubagents: 3,
+      // 运行预算从配置读取，便于针对不同模型灵活调整。
+      // 详见 src/config/config-schema.ts 中的 REVIEW_AGENT_* 字段。
+      maxTurns: config.review.agentMaxTurns,
+      maxToolCalls: config.review.agentMaxToolCalls,
+      maxSubagents: config.review.agentMaxSubagents,
       timeoutMs: config.review.commandTimeoutMs,
-      maxEmptyResponses: 2,
-      maxConsecutiveToolFailures: 3,
+      maxEmptyResponses: config.review.agentMaxEmptyResponses,
+      maxConsecutiveToolFailures: config.review.agentMaxConsecutiveToolFailures,
       session: {
         agentType: 'review-main-agent',
         metadata: {
