@@ -1,3 +1,4 @@
+import { agentSessionRepository } from '../agent-kernel/session';
 import config from '../config';
 import { providerRepo } from '../db/repositories/provider-repo';
 import { llmGateway } from '../llm/gateway';
@@ -103,6 +104,12 @@ export class ReviewEngine {
     const recovered = await this.store.recoverInterruptedRuns();
     if (recovered > 0) {
       logger.warn('检测到未完成的审查任务，已重新入队', { recovered });
+    }
+
+    // 清理进程崩溃/重启后残留的 running agent session（否则前端会误显示「运行中」）
+    const orphanedSessions = agentSessionRepository.recoverInterruptedSessions();
+    if (orphanedSessions > 0) {
+      logger.warn('清理了残留的 running agent session', { count: orphanedSessions });
     }
 
     this.timer = setInterval(() => {

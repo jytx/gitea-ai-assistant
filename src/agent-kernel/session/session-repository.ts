@@ -263,6 +263,31 @@ export class AgentSessionRepository {
     return this.getSession(input.sessionId) as AgentSessionRecord;
   }
 
+  /**
+   * 清理进程崩溃/重启后残留的 running 状态 session。
+   *
+   * 进程异常退出时，正在执行的 agent session 会停留在 running 状态（无人再关闭它），
+   * 导致前端误显示「运行中」。启动时批量把这些孤儿 session 标记为 failed。
+   *
+   * 返回被清理的 session 数量。
+   */
+  recoverInterruptedSessions(): number {
+    const db = getDatabase();
+    const errorJson = stringifyJson({
+      code: 'orphaned_session',
+      message: '进程重启时清理的残留 running session',
+    });
+    const result = db
+      .query(
+        `UPDATE agent_sessions
+         SET status = 'failed', error_json = ?, completed_at = datetime('now'), updated_at = datetime('now')
+         WHERE status = 'running'`
+      )
+      .run(errorJson);
+    // bun:sqlite 的 run() 返回的对象带 changes 属性
+    return typeof result.changes === 'number' ? result.changes : 0;
+  }
+
   completeInvocation(input: CompleteAgentInvocationInput): AgentInvocationRecord {
     const db = getDatabase();
     db.query(
