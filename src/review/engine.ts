@@ -1,3 +1,4 @@
+import { agentSessionRepository } from '../agent-kernel/session';
 import config from '../config';
 import { providerRepo } from '../db/repositories/provider-repo';
 import { llmGateway } from '../llm/gateway';
@@ -9,6 +10,7 @@ import { DiffExtractor } from './context/diff-extractor';
 import { LocalRepoManager } from './context/local-repo-manager';
 import { SandboxExec } from './context/sandbox-exec';
 import { tokenCounter } from './context/token-counter';
+import { notifyReviewCompleted } from './review-notifier';
 import { FileReviewStore } from './store/file-review-store';
 import { CommitReviewPayload, PullRequestReviewPayload, ReviewRun } from './types';
 
@@ -102,6 +104,12 @@ export class ReviewEngine {
     const recovered = await this.store.recoverInterruptedRuns();
     if (recovered > 0) {
       logger.warn('检测到未完成的审查任务，已重新入队', { recovered });
+    }
+
+    // 清理进程崩溃/重启后残留的 running agent session（否则前端会误显示「运行中」）
+    const orphanedSessions = agentSessionRepository.recoverInterruptedSessions();
+    if (orphanedSessions > 0) {
+      logger.warn('清理了残留的 running agent session', { count: orphanedSessions });
     }
 
     this.timer = setInterval(() => {
@@ -202,11 +210,27 @@ export class ReviewEngine {
       }
 
       await this.publishPendingComments(run);
+
+      // ignored（无可审查内容）不发通知，避免误导；仅真正完成的审查才通知
+      if (runDetails && runDetails.run.status !== 'ignored') {
+        await notifyReviewCompleted({
+          run,
+          status: 'succeeded',
+          findings: runDetails.findings ?? [],
+        });
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const failed = await this.store.markRunFailed(run.id, message);
       if (!failed.requeued) {
         logger.error('审查任务失败并达到重试上限', { runId: run.id, error: message });
+        // 最终失败时发送通知（重试期间不通知，避免重复打扰）
+        await notifyReviewCompleted({
+          run,
+          status: 'failed',
+          findings: [],
+          error: message,
+        });
       } else {
         logger.warn('审查任务失败，已重新入队重试', { runId: run.id, error: message });
       }

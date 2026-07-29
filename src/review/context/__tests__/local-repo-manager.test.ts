@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { access, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { LocalRepoManager } from '../local-repo-manager';
@@ -223,5 +223,71 @@ describe('LocalRepoManager snapshot refs and cleanup', () => {
       const cleaned = await cleanManager.cleanStaleMirrors(30);
       expect(cleaned).toBe(0);
     });
+  });
+});
+
+describe('LocalRepoManager prepareWorkspace mirror self-healing', () => {
+  let tempDir: string;
+  let workDir: string;
+  let sandbox: SandboxExec;
+  let manager: LocalRepoManager;
+  let cloneUrl: string;
+  let headSha: string;
+
+  // 复用 beforeEach 之外无法，故每个 test 自建一个可 clone 的源仓库
+  beforeEach(async () => {
+    tempDir = await mkdtemp(path.join(tmpdir(), 'local-repo-manager-selfheal-'));
+    workDir = path.join(tempDir, 'workdir');
+    await mkdir(workDir, { recursive: true });
+
+    // 构造一个真实的远端 bare 仓库作为 cloneUrl
+    cloneUrl = path.join(tempDir, 'origin.git');
+    await runGit(['init', '--bare', cloneUrl]);
+    const seedCommits = await createSeedCommits(tempDir, cloneUrl, 1);
+    headSha = seedCommits[0];
+
+    sandbox = new SandboxExec(['git']);
+    manager = new LocalRepoManager(workDir, sandbox, 10_000);
+  });
+
+  afterEach(async () => {
+    await rm(tempDir, { recursive: true, force: true });
+  });
+
+  test('损坏的 mirror 目录（空目录）会被自动删除并重建', async () => {
+    const mirrorPath = manager.getMirrorPath('owner', 'repo');
+    // 模拟 clone 中途失败留下的残缺目录：目录存在但不是有效 git 仓库
+    await mkdir(mirrorPath, { recursive: true });
+
+    const paths = await manager.prepareWorkspace('owner', 'repo', cloneUrl, headSha, 'run-1');
+
+    // mirror 已重建为有效 bare 仓库
+    const check = await sandbox.run(
+      'git',
+      ['--git-dir', paths.mirrorPath, 'rev-parse', '--is-bare-repository'],
+      { cwd: workDir, timeoutMs: 10_000 }
+    );
+    expect(check.stdout.trim()).toBe('true');
+
+    // workspace 已检出目标提交
+    const head = await sandbox.run('git', ['rev-parse', 'HEAD'], {
+      cwd: paths.workspacePath,
+      timeoutMs: 10_000,
+    });
+    expect(head.stdout.trim()).toBe(headSha);
+  });
+
+  test('有效的 mirror 目录会被复用，不重新 clone', async () => {
+    const paths1 = await manager.prepareWorkspace('owner', 'repo', cloneUrl, headSha, 'run-2');
+
+    // 记录首次 clone 后的目录 inode
+    const statBefore = await stat(paths1.mirrorPath);
+
+    const paths2 = await manager.prepareWorkspace('owner', 'repo', cloneUrl, headSha, 'run-3');
+    const statAfter = await stat(paths2.mirrorPath);
+
+    // 复用同一 mirror 目录（inode 不变说明未删除重建）
+    expect(paths2.mirrorPath).toBe(paths1.mirrorPath);
+    expect(statAfter.ino).toBe(statBefore.ino);
   });
 });

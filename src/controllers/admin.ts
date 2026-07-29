@@ -11,6 +11,41 @@ import { logger } from '../utils/logger';
 const publicRoutes = new Hono();
 const protectedRoutes = new Hono();
 
+/**
+ * Webhook 回调的固定 path。本服务只通过这个路径接收 Gitea 事件，
+ * 因此判断「某个 webhook 是否属于本服务」时只比对 path，不比对 host——
+ * 这样在 Gitea 那边把 host/IP 从 localhost 改成真实地址后，仍能识别为同一个 webhook。
+ */
+const REVIEW_WEBHOOK_PATH = '/webhook/gitea';
+
+/**
+ * 解析出用于创建 webhook 的完整回调地址。
+ *
+ * 优先使用配置项 REVIEW_WEBHOOK_PUBLIC_URL（部署在服务器/容器时必填）；
+ * 未配置时回退到当前请求的 origin（仅本地开发可用，通过 localhost 访问时
+ * 会生成 localhost 地址——这就是此前「地址不对」的根因）。
+ */
+function resolveWebhookUrl(requestUrl: string): string {
+  const configured = config.gitea.reviewWebhookPublicUrl;
+  if (configured) return configured.replace(/\/$/, '');
+  return `${new URL(requestUrl).origin}${REVIEW_WEBHOOK_PATH}`;
+}
+
+/**
+ * 判断 Gitea 上某个 webhook 是否由本服务创建。
+ *
+ * 只比对 path 是否为 REVIEW_WEBHOOK_PATH，忽略 host 与协议差异。
+ * 这样无论 Gitea 端保存的 URL host 是 localhost、IP 还是域名，都能正确识别，
+ * 避免「在 Gitea 改了 IP 后，仓库管理页面误显示为已关闭」的问题。
+ */
+function isOurWebhook(hookUrl: string): boolean {
+  try {
+    return new URL(hookUrl).pathname === REVIEW_WEBHOOK_PATH;
+  } catch {
+    return false;
+  }
+}
+
 // --- Public Routes ---
 
 // 登录接口
@@ -60,7 +95,6 @@ protectedRoutes.get('/repositories', async (c) => {
         .map((repo) => (typeof repo.full_name === 'string' ? repo.full_name : null)),
     });
 
-    const webhookUrl = c.req.url.replace(/\/admin\/api\/repositories.*$/, '/webhook/gitea');
     const fullNames = repos
       .map((repo) => (typeof repo.full_name === 'string' ? repo.full_name : null))
       .filter((name): name is string => name !== null);
@@ -87,7 +121,10 @@ protectedRoutes.get('/repositories', async (c) => {
       repos.map(async (repo) => {
         const [owner, repoName] = repo.full_name.split('/');
         const hooks = await giteaService.listWebhooks(owner, repoName);
-        const webhook = hooks.find((h) => h.config.url === webhookUrl);
+        // 按 path 匹配（忽略 host），避免 Gitea 端 host 改动后误判为已关闭
+        const webhook = hooks.find((h) =>
+          typeof h.config?.url === 'string' ? isOurWebhook(h.config.url) : false
+        );
         return {
           name: repo.full_name,
           webhook_status: webhook ? 'active' : 'inactive',
@@ -146,7 +183,7 @@ protectedRoutes.put('/repositories/:owner/:repo/project-prompt', async (c) => {
 // 创建 Webhook
 protectedRoutes.post('/repositories/:owner/:repo/webhook', async (c) => {
   const { owner, repo } = c.req.param();
-  const webhookUrl = `${new URL(c.req.url).origin}/webhook/gitea`;
+  const webhookUrl = resolveWebhookUrl(c.req.url);
 
   try {
     await giteaService.createWebhook(owner, repo, webhookUrl);
@@ -198,6 +235,27 @@ protectedRoutes.get('/review/runs/:runId', async (c) => {
   } catch (error: any) {
     logger.error('获取审查任务详情失败:', error);
     return c.json({ message: 'Failed to fetch review run details', error: error.message }, 500);
+  }
+});
+
+// 重新执行失败的审查任务（仅 failed 状态可重置）
+protectedRoutes.post('/review/runs/:runId/retry', async (c) => {
+  const { runId } = c.req.param();
+  try {
+    // 先确认 run 存在，区分「不存在」与「状态不允许」两种情况
+    const details = await reviewEngine.getRunDetails(runId);
+    if (!details) {
+      return c.json({ message: 'Run not found' }, 404);
+    }
+    if (details.run.status !== 'failed') {
+      return c.json({ message: `仅失败任务可重新执行，当前状态: ${details.run.status}` }, 409);
+    }
+
+    const run = await reviewEngine.getStore().requeueRun(runId);
+    return c.json({ success: true, run });
+  } catch (error: any) {
+    logger.error(`重新执行审查任务 ${runId} 失败:`, error);
+    return c.json({ message: 'Failed to retry review run', error: error.message }, 500);
   }
 });
 

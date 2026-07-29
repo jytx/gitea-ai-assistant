@@ -9,7 +9,7 @@
 ## Install
 
 ```bash
-git clone https://github.com/jeffusion/gitea-ai-assistant.git
+git clone https://github.com/jytx/gitea-ai-assistant.git
 cd gitea-ai-assistant
 bun install
 ```

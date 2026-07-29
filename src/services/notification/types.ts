@@ -44,4 +44,5 @@ export interface INotificationService {
   sendIssueAssignedNotification(context: NotificationContext): Promise<void>;
   sendPrCreatedNotification(context: NotificationContext): Promise<void>;
   sendPrReviewerAssignedNotification(context: NotificationContext): Promise<void>;
+  sendReviewCompletedNotification(context: NotificationContext): Promise<void>;
 }

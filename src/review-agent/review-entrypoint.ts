@@ -114,9 +114,10 @@ function buildReviewPrompt(context: ReviewAgentRunContext, model?: string): stri
     tokenCounter.count(rawDiff) > diffBudget ? tokenCounter.clip(rawDiff, diffBudget) : rawDiff;
 
   return [
-    'You are the main code review agent for Gitea AI Assistant.',
-    'Review only the supplied change context and report actionable correctness, security, reliability, or maintainability findings.',
-    'When finished, call submit_review_findings exactly once with summaryMarkdown and findings. If no issues are found, submit an empty findings array.',
+    '你是 Gitea AI Assistant 的主代码审查 Agent。',
+    '仅基于提供的变更上下文进行审查，给出可执行的准确性、安全性、可靠性、可维护性方面的发现。',
+    '审查完成后，必须调用 submit_review_findings 工具提交 summaryMarkdown 和 findings；若未发现问题，提交空的 findings 数组。',
+    '所有审查结论（summary、title、detail、evidence、suggestion 等文本字段）必须使用简体中文撰写。',
     '',
     `Review run: ${context.reviewRunId}`,
     `Session scope: ${context.sessionScope}`,
@@ -149,7 +150,7 @@ function defaultSubagentDefinition(): AgentDefinition {
     background: false,
     isolation: 'none',
     getSystemPrompt: () =>
-      'You are a focused code-review subagent. Read only provided context, use tools deterministically, and return concise risk-focused findings summary.',
+      '你是一个专注的代码审查子 Agent。仅阅读提供的上下文，确定性地使用工具，并返回简洁的、聚焦风险的发现摘要。所有输出必须使用简体中文。',
   };
 }
 
@@ -360,12 +361,14 @@ export class ReviewAgentEntrypoint {
       agentType: 'review-main-agent',
       model: this.model,
       userMessage: buildReviewPrompt(runContext, this.model),
-      maxTurns: 8,
-      maxToolCalls: 4,
-      maxSubagents: 3,
-      timeoutMs: config.review.commandTimeoutMs,
-      maxEmptyResponses: 2,
-      maxConsecutiveToolFailures: 3,
+      // 运行预算从配置读取，便于针对不同模型灵活调整。
+      // 详见 src/config/config-schema.ts 中的 REVIEW_AGENT_* 字段。
+      maxTurns: config.review.agentMaxTurns,
+      maxToolCalls: config.review.agentMaxToolCalls,
+      maxSubagents: config.review.agentMaxSubagents,
+      timeoutMs: config.review.agentTimeoutMs,
+      maxEmptyResponses: config.review.agentMaxEmptyResponses,
+      maxConsecutiveToolFailures: config.review.agentMaxConsecutiveToolFailures,
       session: {
         agentType: 'review-main-agent',
         metadata: {
@@ -385,6 +388,17 @@ export class ReviewAgentEntrypoint {
 
     const submitted =
       reviewToolState.submittedReview ?? tryParseFinalSubmission(agentResult.finalText);
+
+    // Agent 非正常终止（超时/轮次耗尽/工具失败等）时，只有通过 submit_review_findings
+    // 工具显式提交过结论，才尊重已交卷的结果；否则视为审查失败抛出异常，
+    // 让 ReviewEngine 走 markRunFailed 重试路径。（仅从 finalText 解析出的不算是主动交卷，
+    // 避免超时中途吐出的片段被误判为成功。）
+    if (agentResult.status !== 'completed' && !reviewToolState.submittedReview) {
+      throw new Error(
+        `审查 Agent 非正常终止: ${agentResult.status}${agentResult.finalText ? `（最终文本: ${agentResult.finalText.slice(0, 120)}）` : ''}`
+      );
+    }
+
     let submission: SubmittedReviewFindings;
 
     if (submitted) {

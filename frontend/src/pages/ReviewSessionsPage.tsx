@@ -1,16 +1,22 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { fetchReviewRuns, fetchReviewRunDetails } from '@/services/reviewSessionService';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  fetchReviewRuns,
+  fetchReviewRunDetails,
+  retryReviewRun,
+} from '@/services/reviewSessionService';
 import type { AgentSessionTree } from '@/services/reviewSessionService';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { 
-  Bot, Cpu, Terminal, CheckCircle2, AlertCircle, 
-  ChevronRight, ChevronDown, Clock, FileText, Layers, 
-  AlertTriangle, CornerDownRight, HelpCircle, Info
+import {
+  Bot, Cpu, Terminal, CheckCircle2, AlertCircle,
+  ChevronRight, ChevronDown, Clock, FileText, Layers,
+  AlertTriangle, CornerDownRight, HelpCircle, Info,
+  RotateCcw, Loader2,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -396,16 +402,44 @@ export default function ReviewSessionsPage() {
   const [selectedSession, setSelectedSession] = useState<AgentSessionTree | null>(null);
 
   // Fetch runs list
+  // 智能轮询：仅当存在 queued/in_progress 的活跃任务时才每 3 秒刷新，
+  // 全部进入终态（succeeded/failed/ignored）后停止轮询，避免无谓请求
   const { data: runsData, isLoading: isListLoading, isError: isListError, error: listError } = useQuery({
     queryKey: ['reviewRuns'],
     queryFn: () => fetchReviewRuns(50),
+    refetchInterval: (query) => {
+      const runs = query.state.data?.data ?? [];
+      const hasActive = runs.some((r) => r.status === 'queued' || r.status === 'in_progress');
+      return hasActive ? 3000 : false;
+    },
   });
 
   // Fetch selected run details
+  // 仅当前选中任务是活跃状态时才轮询详情，终态后停止
   const { data: runDetails, isLoading: isDetailsLoading, isError: isDetailsError, error: detailsError } = useQuery({
     queryKey: ['reviewRunDetails', selectedRunId],
     queryFn: () => fetchReviewRunDetails(selectedRunId!),
     enabled: !!selectedRunId,
+    refetchInterval: (query) => {
+      const status = query.state.data?.run.status;
+      return status === 'queued' || status === 'in_progress' ? 3000 : false;
+    },
+  });
+
+  const queryClient = useQueryClient();
+
+  // 重新执行失败的审查任务：原地重置该 run 为 queued，引擎会重新拾取处理
+  const retryMutation = useMutation({
+    mutationFn: (runId: string) => retryReviewRun(runId),
+    onSuccess: (_data, runId) => {
+      // 刷新列表与详情，让 UI 即时反映 queued 状态
+      queryClient.invalidateQueries({ queryKey: ['reviewRuns'] });
+      queryClient.invalidateQueries({ queryKey: ['reviewRunDetails', runId] });
+      toast.success('任务已重新入队，即将开始执行');
+    },
+    onError: (error: Error) => {
+      toast.error(`重新执行失败: ${error.message}`);
+    },
   });
 
   const runs = runsData?.data ?? [];
@@ -545,6 +579,22 @@ export default function ReviewSessionsPage() {
                     </div>
 
                     <div className="flex items-center gap-4 text-sm text-muted-foreground shrink-0">
+                      {runDetails.run.status === 'failed' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          disabled={retryMutation.isPending}
+                          onClick={() => retryMutation.mutate(runDetails.run.id)}
+                        >
+                          {retryMutation.isPending && retryMutation.variables === runDetails.run.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          )}
+                          重新执行
+                        </Button>
+                      )}
                       <div className="flex flex-col items-end">
                         <span className="text-xs text-muted-foreground">创建时间</span>
                         <span className="font-medium text-foreground">{formatDateTime(runDetails.run.createdAt)}</span>
@@ -594,7 +644,7 @@ export default function ReviewSessionsPage() {
                   </div>
 
                   {/* Tab Content: Observability */}
-                  <TabsContent value="observability" className="flex-1 overflow-hidden p-6 m-0 flex flex-col md:flex-row gap-6">
+                  <TabsContent value="observability" className="flex-1 overflow-hidden p-6 m-0 flex flex-col md:flex-row gap-6 data-[state=inactive]:hidden">
                     {runDetails.sessionTree ? (
                       <>
                         {/* Left: Session Tree */}
@@ -635,7 +685,7 @@ export default function ReviewSessionsPage() {
                   </TabsContent>
 
                   {/* Tab Content: Findings */}
-                  <TabsContent value="findings" className="flex-1 overflow-y-auto p-6 m-0 space-y-4">
+                  <TabsContent value="findings" className="flex-1 overflow-y-auto p-6 m-0 space-y-4 data-[state=inactive]:hidden">
                     {runDetails.findings && runDetails.findings.length > 0 ? (
                       runDetails.findings.map((finding) => (
                         <Card key={finding.id} className="border-border/60 hover:border-border transition-all duration-200">
@@ -694,7 +744,7 @@ export default function ReviewSessionsPage() {
                   </TabsContent>
 
                   {/* Tab Content: Run Log */}
-                  <TabsContent value="log" className="flex-1 overflow-y-auto p-6 m-0 space-y-6">
+                  <TabsContent value="log" className="flex-1 overflow-y-auto p-6 m-0 space-y-6 data-[state=inactive]:hidden">
                     {/* Steps */}
                     <div className="space-y-4">
                       <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-2">

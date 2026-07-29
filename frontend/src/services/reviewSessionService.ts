@@ -145,3 +145,7 @@ export const fetchReviewRunDetails = async (runId: string): Promise<ReviewRunDet
   const response = await api.get<ReviewRunDetails>(`/review/runs/${runId}`);
   return response.data;
 };
+
+/** 重新执行失败的审查任务（仅 failed 状态可重置）。后端会原地重置该 run 为 queued。 */
+export const retryReviewRun = (runId: string) =>
+  api.post<{ success: boolean; run: ReviewRun }>(`/review/runs/${runId}/retry`);

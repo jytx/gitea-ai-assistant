@@ -21,7 +21,7 @@ AI-powered code review assistant for Gitea. Receives webhooks, runs AI review wo
 ## Quick start
 
 ```bash
-git clone https://github.com/jeffusion/gitea-ai-assistant.git
+git clone https://github.com/jytx/gitea-ai-assistant.git
 cd gitea-ai-assistant
 bun install                       # installs frontend via postinstall
 ```
