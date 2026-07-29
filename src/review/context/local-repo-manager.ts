@@ -87,10 +87,17 @@ export class LocalRepoManager {
 
     try {
       const authArgs = this.getAuthArgs();
-      const mirrorExists = await this.pathExists(mirrorPath);
-
-      if (!mirrorExists) {
-        logger.info('创建本地 mirror 仓库', { owner, repo, mirrorPath });
+      // 注意：仅判断目录存在是不够的。clone 中途失败（超时/OOM/进程被杀/容器重启）会留下
+      // 残缺目录，再次执行时 --git-dir remote set-url 会报 "not a git repository" 且永久卡死。
+      // 这里对已存在的目录做有效性校验，损坏则先删除重建，让 webhook 重试可自愈。
+      const isMirrorValid = await this.isValidBareRepo(mirrorPath);
+      if (!isMirrorValid) {
+        if (await this.pathExists(mirrorPath)) {
+          logger.warn('检测到损坏的 mirror 目录，删除后重建', { owner, repo, mirrorPath });
+          await rm(mirrorPath, { recursive: true, force: true });
+        } else {
+          logger.info('创建本地 mirror 仓库', { owner, repo, mirrorPath });
+        }
         await this.sandboxExec.run(
           'git',
           [...authArgs, 'clone', '--mirror', cloneUrl, mirrorPath],
@@ -252,6 +259,28 @@ export class LocalRepoManager {
     try {
       await access(targetPath);
       return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 校验指定目录是否为有效的 bare git 仓库
+   * 仅用 fs.access 判断目录存在是不够的：clone 中途失败（超时/OOM/进程被杀）会留下
+   * 残缺目录，后续 --git-dir 操作会报 "not a git repository" 且永久卡死该仓库。
+   * 这里用 git 自身命令做权威校验，失败一律视为无效，触发自动重建。
+   */
+  private async isValidBareRepo(mirrorPath: string): Promise<boolean> {
+    try {
+      const result = await this.sandboxExec.run(
+        'git',
+        ['--git-dir', mirrorPath, 'rev-parse', '--is-bare-repository'],
+        {
+          cwd: this.workDir,
+          timeoutMs: this.commandTimeoutMs,
+        }
+      );
+      return result.stdout.trim() === 'true';
     } catch {
       return false;
     }
