@@ -22,10 +22,18 @@ export class FeishuNotificationService extends BaseNotificationService {
       throw new Error('Feishu webhook URL is not configured');
     }
 
+    // 飞书 @ 全体：自定义机器人要在文本里嵌入 <at user_id="all">所有人</at> 标签，
+    // 纯文本的 @all 不会真正触发 @。这里把 content 里的 @all 文本替换为飞书标签。
+    // （@ 指定用户需要 Open ID，自定义机器人无法通过邮箱解析，故仅支持 @all）
+    let text = message.content;
+    if (message.atUsers?.some((u) => u.toLowerCase() === 'all')) {
+      text = text.replace(/@all\b/g, '<at user_id="all">所有人</at>');
+    }
+
     const payload: Record<string, unknown> = {
       msg_type: 'text',
       content: {
-        text: message.content,
+        text,
       },
     };
 
