@@ -402,16 +402,28 @@ export default function ReviewSessionsPage() {
   const [selectedSession, setSelectedSession] = useState<AgentSessionTree | null>(null);
 
   // Fetch runs list
+  // 智能轮询：仅当存在 queued/in_progress 的活跃任务时才每 3 秒刷新，
+  // 全部进入终态（succeeded/failed/ignored）后停止轮询，避免无谓请求
   const { data: runsData, isLoading: isListLoading, isError: isListError, error: listError } = useQuery({
     queryKey: ['reviewRuns'],
     queryFn: () => fetchReviewRuns(50),
+    refetchInterval: (query) => {
+      const runs = query.state.data?.data ?? [];
+      const hasActive = runs.some((r) => r.status === 'queued' || r.status === 'in_progress');
+      return hasActive ? 3000 : false;
+    },
   });
 
   // Fetch selected run details
+  // 仅当前选中任务是活跃状态时才轮询详情，终态后停止
   const { data: runDetails, isLoading: isDetailsLoading, isError: isDetailsError, error: detailsError } = useQuery({
     queryKey: ['reviewRunDetails', selectedRunId],
     queryFn: () => fetchReviewRunDetails(selectedRunId!),
     enabled: !!selectedRunId,
+    refetchInterval: (query) => {
+      const status = query.state.data?.run.status;
+      return status === 'queued' || status === 'in_progress' ? 3000 : false;
+    },
   });
 
   const queryClient = useQueryClient();
